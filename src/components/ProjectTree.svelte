@@ -4,11 +4,13 @@
     folders,
     requests,
     activeRequest,
+    historyList,
     selectRequest,
   } from '../stores/appStore';
   import { api } from '../lib/api';
-  import type { CanonicalFolder, CanonicalRequest, HttpMethod } from '../lib/types';
+  import type { CanonicalFolder, CanonicalRequest, HttpMethod, RequestHistory } from '../lib/types';
 
+  let sidebarTab = $state<'tree' | 'history'>('tree');
   let searchQuery = $state('');
   let collapsedFolders = $state<Record<string, boolean>>({});
   let showNewFolderInput = $state(false);
@@ -144,42 +146,139 @@
       alert(`删除接口失败: ${e}`);
     }
   }
+
+  function openHistoryRequest(item: RequestHistory) {
+    const matched = $requests.find((r) => r.id === item.request_id);
+    if (matched) {
+      selectRequest(matched);
+    }
+  }
+
+  async function clearProjectHistory() {
+    if (!$currentProject || $historyList.length === 0) return;
+    try {
+      await api.clearHistory($currentProject.id);
+      historyList.set([]);
+    } catch (e) {
+      alert(`清空历史失败: ${e}`);
+    }
+  }
+
+  function formatHistoryTime(iso: string): string {
+    try {
+      const d = new Date(iso);
+      return d.toLocaleTimeString('zh-CN', { hour12: false });
+    } catch {
+      return '';
+    }
+  }
 </script>
 
 <aside class="sidebar">
   <div class="sidebar-header">
-    <div>
-      <span>接口目录</span>
-      <span class="sidebar-count">{filteredRequests.length}</span>
+    <div class="sidebar-tabs" role="tablist" aria-label="侧边栏视图">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={sidebarTab === 'tree'}
+        class="sidebar-tab-btn"
+        class:active={sidebarTab === 'tree'}
+        onclick={() => (sidebarTab = 'tree')}
+      >
+        目录 <span class="sidebar-count">{filteredRequests.length}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={sidebarTab === 'history'}
+        class="sidebar-tab-btn"
+        class:active={sidebarTab === 'history'}
+        onclick={() => (sidebarTab = 'history')}
+      >
+        历史 <span class="sidebar-count">{$historyList.length}</span>
+      </button>
     </div>
-    <div style="display: flex; align-items: center; gap: 4px;">
+
+    {#if sidebarTab === 'tree'}
+      <div style="display: flex; align-items: center; gap: 4px;">
+        <button
+          type="button"
+          class="ctrl-btn ghost"
+          style="height: 26px; padding: 0 6px; font-size: 11.5px;"
+          onclick={() => {
+            showNewFolderInput = !showNewFolderInput;
+            newFolderName = '';
+          }}
+          disabled={!$currentProject}
+          title="新建目录"
+        >
+          + 目录
+        </button>
+        <button
+          type="button"
+          class="ctrl-btn"
+          style="height: 26px; padding: 0 8px; font-size: 11.5px;"
+          onclick={() => createNewRequest(null)}
+          disabled={!$currentProject}
+          title="新建接口"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          接口
+        </button>
+      </div>
+    {:else}
       <button
         type="button"
         class="ctrl-btn ghost"
-        style="height: 26px; padding: 0 6px; font-size: 11.5px;"
-        onclick={() => {
-          showNewFolderInput = !showNewFolderInput;
-          newFolderName = '';
-        }}
-        disabled={!$currentProject}
-        title="新建目录"
-      >
-        + 目录
-      </button>
-      <button
-        type="button"
-        class="ctrl-btn"
         style="height: 26px; padding: 0 8px; font-size: 11.5px;"
-        onclick={() => createNewRequest(null)}
-        disabled={!$currentProject}
-        title="新建接口"
+        onclick={clearProjectHistory}
+        disabled={!$currentProject || $historyList.length === 0}
+        title="清空当前项目请求历史"
       >
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        接口
+        清空
       </button>
-    </div>
+    {/if}
   </div>
 
+  {#if sidebarTab === 'history'}
+    <div class="tree-container">
+      {#if !$currentProject}
+        <div style="padding: 36px 16px; color: var(--text-muted); font-size: 12px; text-align: center;">
+          暂未选择项目
+        </div>
+      {:else if $historyList.length === 0}
+        <div style="padding: 36px 16px; color: var(--text-muted); font-size: 12px; text-align: center;">
+          暂无请求执行记录
+        </div>
+      {:else}
+        {#each $historyList as item}
+          <button
+            type="button"
+            class="history-item"
+            onclick={() => openHistoryRequest(item)}
+            title={item.url_redacted}
+          >
+            <div class="history-item-top">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span class={getMethodClass(item.method)}>{item.method}</span>
+                <span
+                  class="history-status"
+                  class:ok={item.status >= 200 && item.status < 300}
+                  class:warn={item.status >= 300 && item.status < 400}
+                  class:err={item.status >= 400 || item.status === 0}
+                >
+                  {item.status || 'ERR'}
+                </span>
+                <span class="history-meta">{item.duration_ms}ms</span>
+              </div>
+              <span class="history-meta">{formatHistoryTime(item.requested_at)}</span>
+            </div>
+            <div class="history-url mono">{item.url_redacted}</div>
+          </button>
+        {/each}
+      {/if}
+    </div>
+  {:else}
   {#if showNewFolderInput && $currentProject}
     <div class="new-folder-bar">
       <input
@@ -362,4 +461,5 @@
       {/if}
     {/if}
   </div>
+  {/if}
 </aside>

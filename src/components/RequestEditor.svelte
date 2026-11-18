@@ -9,6 +9,7 @@
     resolveVariables,
     requests,
     folders,
+    loadProjectHistory,
   } from '../stores/appStore';
   import { api } from '../lib/api';
   import type { ExecuteRequestInput } from '../lib/types';
@@ -140,6 +141,7 @@
       });
 
       activeResponse.set(resp);
+      void loadProjectHistory($currentProject.id);
     } catch (err: any) {
       executionError.set(err?.message || String(err));
       activeResponse.set(null);

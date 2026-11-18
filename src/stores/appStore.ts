@@ -7,6 +7,7 @@ import type {
   CanonicalRequest,
   Environment,
   ExecuteResponseOutput,
+  RequestHistory,
 } from '../lib/types';
 
 export const projects = writable<CanonicalProject[]>([]);
@@ -15,6 +16,7 @@ export const currentProject = writable<CanonicalProject | null>(null);
 export const folders = writable<CanonicalFolder[]>([]);
 export const requests = writable<CanonicalRequest[]>([]);
 export const activeRequest = writable<CanonicalRequest | null>(null);
+export const historyList = writable<RequestHistory[]>([]);
 
 export const environments = writable<Environment[]>([]);
 export const currentEnvironment = writable<Environment | null>(null);
@@ -128,6 +130,7 @@ export async function loadInitialData() {
       currentProject.set(null);
       folders.set([]);
       requests.set([]);
+      historyList.set([]);
       selectRequest(null);
       environments.set([]);
       currentEnvironment.set(null);
@@ -137,17 +140,28 @@ export async function loadInitialData() {
   }
 }
 
+export async function loadProjectHistory(projectId: string) {
+  try {
+    const hList = await api.listHistory(projectId, 50);
+    historyList.set(hList);
+  } catch (e) {
+    console.error('Failed to load project history:', e);
+  }
+}
+
 export async function loadProjectDetails(projectId: string) {
   try {
-    const [fList, rList, eList] = await Promise.all([
+    const [fList, rList, eList, hList] = await Promise.all([
       api.listFolders(projectId),
       api.listRequests(projectId),
       api.listEnvironments(projectId),
+      api.listHistory(projectId, 50).catch(() => []),
     ]);
 
     folders.set(fList);
     requests.set(rList);
     environments.set(eList);
+    historyList.set(hList);
 
     if (eList.length > 0) {
       currentEnvironment.set(eList[0]);
@@ -174,6 +188,7 @@ export async function deleteProjectById(projectId: string) {
     currentProject.set(null);
     folders.set([]);
     requests.set([]);
+    historyList.set([]);
     selectRequest(null);
     environments.set([]);
     currentEnvironment.set(null);
