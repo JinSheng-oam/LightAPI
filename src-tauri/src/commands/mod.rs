@@ -281,18 +281,19 @@ pub async fn commit_import(
     let warnings = bundle.warnings.clone();
 
     tokio::task::spawn_blocking(move || {
-        db.with_conn(|conn| {
-            // Write in SQLite transaction
-            ProjectRepository::create_project(conn, &bundle.project)?;
+        db.with_mut_conn(|conn| {
+            let tx = conn.transaction()?;
+            ProjectRepository::create_project(&tx, &bundle.project)?;
             for folder in &bundle.folders {
-                ProjectRepository::save_folder(conn, folder)?;
+                ProjectRepository::save_folder(&tx, folder)?;
             }
             for env in &bundle.environments {
-                EnvironmentRepository::save_environment(conn, env)?;
+                EnvironmentRepository::save_environment(&tx, env)?;
             }
             for req in &bundle.requests {
-                RequestRepository::save_request(conn, req)?;
+                RequestRepository::save_request(&tx, req)?;
             }
+            tx.commit()?;
             Ok(())
         })
     })
