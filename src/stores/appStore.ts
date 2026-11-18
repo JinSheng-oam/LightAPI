@@ -80,6 +80,10 @@ export function selectRequest(req: CanonicalRequest | null) {
   executionError.set(null);
 }
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 // Helper function to resolve variable placeholders e.g. {{baseUrl}}
 export function resolveVariables(template: string, env: Environment | null): string {
   if (!env || !template) return template;
@@ -88,13 +92,14 @@ export function resolveVariables(template: string, env: Environment | null): str
   // 1. Resolve {{baseUrl}} from default base URL if present
   if (env.base_urls && env.base_urls.length > 0) {
     const defaultUrl = env.base_urls.find((u) => u.enabled)?.url || env.base_urls[0].url;
-    resolved = resolved.replace(/\{\{baseUrl\}\}/g, defaultUrl.replace(/\/+$/, ''));
+    const baseClean = defaultUrl.replace(/\/+$/, '');
+    resolved = resolved.replace(/\{\{baseUrl\}\}/g, () => baseClean);
   }
 
   // 2. Resolve custom variables
-  for (const v of env.variables.filter((v) => v.enabled)) {
-    const pattern = new RegExp(`\\{\\{${v.key}\\}\\}`, 'g');
-    resolved = resolved.replace(pattern, v.value);
+  for (const v of env.variables.filter((v) => v.enabled && v.key.trim().length > 0)) {
+    const pattern = new RegExp(`\\{\\{${escapeRegExp(v.key)}\\}\\}`, 'g');
+    resolved = resolved.replace(pattern, () => v.value);
   }
 
   return resolved;

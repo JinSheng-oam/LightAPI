@@ -35,6 +35,11 @@
     { value: 'api-key', label: 'API Key' },
   ];
 
+  const apiKeyAddToOptions: SelectOption[] = [
+    { value: 'header', label: 'Header' },
+    { value: 'query', label: 'Query Param' },
+  ];
+
   let currentSubTab: 'params' | 'headers' | 'body' | 'auth' = $state('params');
   let saveFeedback = $state(false);
 
@@ -90,6 +95,22 @@
         ? resolveVariables($activeRequest.body.raw, $currentEnvironment)
         : null;
 
+      const resolvedFormData = ($activeRequest.body.form_data || []).map((item) => ({
+        ...item,
+        key: resolveVariables(item.key, $currentEnvironment),
+        value: resolveVariables(item.value, $currentEnvironment),
+      }));
+
+      const rawAuth = $activeRequest.auth;
+      const resolvedAuth = {
+        ...rawAuth,
+        token: rawAuth.token ? resolveVariables(rawAuth.token, $currentEnvironment) : rawAuth.token,
+        username: rawAuth.username ? resolveVariables(rawAuth.username, $currentEnvironment) : rawAuth.username,
+        password: rawAuth.password ? resolveVariables(rawAuth.password, $currentEnvironment) : rawAuth.password,
+        key: rawAuth.key ? resolveVariables(rawAuth.key, $currentEnvironment) : rawAuth.key,
+        value: rawAuth.value ? resolveVariables(rawAuth.value, $currentEnvironment) : rawAuth.value,
+      };
+
       const input: ExecuteRequestInput = {
         execution_id: crypto.randomUUID(),
         url: finalUrl,
@@ -99,8 +120,9 @@
         body: {
           ...$activeRequest.body,
           raw: resolvedBodyRaw,
+          form_data: resolvedFormData,
         },
-        auth: $activeRequest.auth,
+        auth: resolvedAuth,
         timeout_ms: 30000,
       };
 
@@ -312,7 +334,15 @@
       >
         Body
         {#if $activeRequest.body.mode !== 'none'}
-          <span class="tab-badge">{$activeRequest.body.mode === 'raw-json' ? 'JSON' : $activeRequest.body.mode === 'raw-text' ? 'Text' : 'Form'}</span>
+          <span class="tab-badge">
+            {$activeRequest.body.mode === 'raw-json'
+              ? 'JSON'
+              : $activeRequest.body.mode === 'raw-text'
+                ? 'Text'
+                : $activeRequest.body.mode === 'form-data'
+                  ? 'Multipart'
+                  : 'Form'}
+          </span>
         {/if}
       </button>
       <button
@@ -492,6 +522,14 @@
             >
               x-www-form-urlencoded
             </button>
+            <button
+              type="button"
+              class="seg-btn"
+              class:active={$activeRequest.body.mode === 'form-data'}
+              onclick={() => ($activeRequest!.body.mode = 'form-data')}
+            >
+              form-data
+            </button>
           </div>
 
           {#if $activeRequest.body.mode === 'raw-json'}
@@ -601,14 +639,27 @@
             </div>
           </div>
         {:else if $activeRequest.auth.auth_type === 'api-key'}
-          <div style="display: flex; gap: 10px;">
-            <div style="flex: 1;">
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 140px;">
               <label for="apiKeyNameInput" style="display: block; font-size: 12px; margin-bottom: 5px; color: var(--text-secondary);">Key</label>
               <input id="apiKeyNameInput" type="text" class="ctrl-input mono" style="width: 100%;" bind:value={$activeRequest.auth.key} placeholder="X-Api-Key" />
             </div>
-            <div style="flex: 1;">
+            <div style="flex: 1; min-width: 140px;">
               <label for="apiKeyValueInput" style="display: block; font-size: 12px; margin-bottom: 5px; color: var(--text-secondary);">Value</label>
-              <input id="apiKeyValueInput" type="password" class="ctrl-input mono" style="width: 100%;" bind:value={$activeRequest.auth.value} />
+              <input id="apiKeyValueInput" type="password" class="ctrl-input mono" style="width: 100%;" bind:value={$activeRequest.auth.value} placeholder={"{{apiKey}}"} />
+            </div>
+            <div style="width: 140px;">
+              <span style="display: block; font-size: 12px; margin-bottom: 5px; color: var(--text-secondary);">添加到</span>
+              <CustomSelect
+                value={$activeRequest.auth.add_to || 'header'}
+                options={apiKeyAddToOptions}
+                ariaLabel="API Key 添加位置"
+                onchange={(v) => {
+                  if ($activeRequest) {
+                    $activeRequest.auth.add_to = v;
+                  }
+                }}
+              />
             </div>
           </div>
         {/if}
