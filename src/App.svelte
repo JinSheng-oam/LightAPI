@@ -15,6 +15,7 @@
   import ImportWizardModal from './components/ImportWizardModal.svelte';
   import EnvironmentModal from './components/EnvironmentModal.svelte';
   import NewProjectModal from './components/NewProjectModal.svelte';
+  import DeleteProjectModal from './components/DeleteProjectModal.svelte';
   import SettingsModal from './components/SettingsModal.svelte';
 
   let responseHeightPct = $state(44);
@@ -123,5 +124,6 @@
   <ImportWizardModal />
   <EnvironmentModal />
   <NewProjectModal />
+  <DeleteProjectModal />
   <SettingsModal />
 </div>

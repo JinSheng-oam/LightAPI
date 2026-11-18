@@ -581,6 +581,12 @@ textarea::placeholder {
   color: var(--method-delete);
 }
 
+.ctrl-btn.danger:hover:not(:disabled) {
+  background: var(--method-delete);
+  border-color: var(--method-delete);
+  color: #ffffff;
+}
+
 .ctrl-btn.ghost {
   background: transparent;
   border-color: transparent;
@@ -1725,4 +1731,13 @@ input[type="radio"] {
 
 .toggle-switch:disabled {
   cursor: not-allowed;
+}
+
+.topbar-del-btn {
+  padding: 0 8px;
+}
+
+.topbar-del-btn:hover:not(:disabled) {
+  background: var(--method-delete-bg);
+  color: var(--method-delete);
 }

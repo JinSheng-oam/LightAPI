@@ -167,6 +167,7 @@ export interface ExecuteResponseOutput {
 }
 
 export interface AppSettings {
+  theme: 'dark' | 'light';
   tray_enabled: boolean;
   close_to_tray: boolean;
   minimize_to_tray: boolean;

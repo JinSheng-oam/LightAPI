@@ -52,11 +52,13 @@ mod tests {
             .with_conn(SettingsRepository::get_settings)
             .expect("get default settings");
         assert_eq!(initial, AppSettings::default());
+        assert_eq!(initial.theme, "dark");
         assert!(initial.tray_enabled);
         assert!(initial.close_to_tray);
         assert!(!initial.minimize_to_tray);
 
         let updated = AppSettings {
+            theme: "light".to_string(),
             tray_enabled: true,
             close_to_tray: false,
             minimize_to_tray: true,
@@ -68,5 +70,11 @@ mod tests {
             .with_conn(SettingsRepository::get_settings)
             .expect("reload settings");
         assert_eq!(loaded, updated);
+
+        // Backward compatibility: older JSON without `theme` field defaults to "dark"
+        let legacy_json = r#"{"tray_enabled":false,"close_to_tray":false,"minimize_to_tray":false}"#;
+        let parsed: AppSettings = serde_json::from_str(legacy_json).expect("parse legacy json");
+        assert_eq!(parsed.theme, "dark");
+        assert!(!parsed.tray_enabled);
     }
 }

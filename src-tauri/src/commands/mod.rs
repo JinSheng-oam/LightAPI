@@ -324,8 +324,12 @@ pub async fn get_app_settings(state: State<'_, AppState>) -> Result<AppSettings,
 pub async fn save_app_settings(
     app: AppHandle,
     state: State<'_, AppState>,
-    settings: AppSettings,
+    mut settings: AppSettings,
 ) -> Result<AppSettings, CommandError> {
+    if settings.theme != "light" && settings.theme != "dark" {
+        settings.theme = "dark".to_string();
+    }
+
     let db = state.db.clone();
     let to_save = settings.clone();
     tokio::task::spawn_blocking(move || {

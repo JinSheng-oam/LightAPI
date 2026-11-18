@@ -23,18 +23,56 @@ export const activeResponse = writable<ExecuteResponseOutput | null>(null);
 export const isExecuting = writable<boolean>(false);
 export const executionError = writable<string | null>(null);
 
-export const theme = writable<'dark' | 'light'>('dark');
+const THEME_STORAGE_KEY = 'lightapi.theme';
+
+function readInitialTheme(): 'dark' | 'light' {
+  try {
+    const cached = localStorage.getItem(THEME_STORAGE_KEY);
+    if (cached === 'light' || cached === 'dark') return cached;
+  } catch {}
+  return 'dark';
+}
+
+function applyThemeToDom(next: 'dark' | 'light') {
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-theme', next);
+  }
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, next);
+  } catch {}
+}
+
+const initialTheme = readInitialTheme();
+applyThemeToDom(initialTheme);
+
+export const theme = writable<'dark' | 'light'>(initialTheme);
 
 export const showImportModal = writable<boolean>(false);
 export const showEnvModal = writable<boolean>(false);
 export const showNewProjectModal = writable<boolean>(false);
+export const showDeleteProjectModal = writable<boolean>(false);
 export const showSettingsModal = writable<boolean>(false);
 
 export const appSettings = writable<AppSettings>({
+  theme: initialTheme,
   tray_enabled: true,
   close_to_tray: true,
   minimize_to_tray: false,
 });
+
+export async function setTheme(next: 'dark' | 'light') {
+  theme.set(next);
+  applyThemeToDom(next);
+
+  const nextSettings: AppSettings = { ...get(appSettings), theme: next };
+  appSettings.set(nextSettings);
+  try {
+    const saved = await api.saveAppSettings(nextSettings);
+    appSettings.set(saved);
+  } catch (e) {
+    console.warn('Persist theme to backend failed:', e);
+  }
+}
 
 export function selectRequest(req: CanonicalRequest | null) {
   activeRequest.set(req);
@@ -70,7 +108,10 @@ export async function loadInitialData() {
       api.getAppSettings().catch(() => null),
     ]);
     if (loadedSettings) {
-      appSettings.set(loadedSettings);
+      const persistedTheme: 'dark' | 'light' = loadedSettings.theme === 'light' ? 'light' : 'dark';
+      appSettings.set({ ...loadedSettings, theme: persistedTheme });
+      theme.set(persistedTheme);
+      applyThemeToDom(persistedTheme);
     }
     projects.set(list);
 
@@ -82,7 +123,7 @@ export async function loadInitialData() {
       currentProject.set(null);
       folders.set([]);
       requests.set([]);
-      activeRequest.set(null);
+      selectRequest(null);
       environments.set([]);
       currentEnvironment.set(null);
     }
@@ -109,13 +150,28 @@ export async function loadProjectDetails(projectId: string) {
       currentEnvironment.set(null);
     }
 
-    if (rList.length > 0) {
-      activeRequest.set(rList[0]);
-    } else {
-      activeRequest.set(null);
-    }
+    selectRequest(rList[0] || null);
   } catch (e) {
     console.error('Failed to load project details:', e);
+  }
+}
+
+export async function deleteProjectById(projectId: string) {
+  await api.deleteProject(projectId);
+  const remaining = get(projects).filter((p) => p.id !== projectId);
+  projects.set(remaining);
+
+  if (remaining.length > 0) {
+    const nextProject = remaining[0];
+    currentProject.set(nextProject);
+    await loadProjectDetails(nextProject.id);
+  } else {
+    currentProject.set(null);
+    folders.set([]);
+    requests.set([]);
+    selectRequest(null);
+    environments.set([]);
+    currentEnvironment.set(null);
   }
 }
 
