@@ -3,18 +3,21 @@ use crate::domain::history::RequestHistory;
 use crate::domain::importer::{ImportPreview, ImportReport};
 use crate::domain::project::{CanonicalFolder, CanonicalProject};
 use crate::domain::request::CanonicalRequest;
+use crate::domain::settings::AppSettings;
 use crate::error::CommandError;
 use crate::http::{ExecuteRequestInput, ExecuteResponseOutput, HttpEngine};
 use crate::importer::ImporterPipeline;
 use crate::repository::{
     Database, EnvironmentRepository, HistoryRepository, ProjectRepository, RequestRepository,
+    SettingsRepository,
 };
-use std::sync::Arc;
-use tauri::State;
+use std::sync::{Arc, RwLock};
+use tauri::{AppHandle, Manager, State};
 
 pub struct AppState {
     pub db: Arc<Database>,
     pub http: Arc<HttpEngine>,
+    pub settings: Arc<RwLock<AppSettings>>,
 }
 
 // ----------------- Project & Folder Commands -----------------
@@ -304,4 +307,70 @@ pub async fn commit_import(
         skipped: 0,
         warnings,
     })
+}
+
+// ----------------- Settings & Tray Commands -----------------
+
+#[tauri::command]
+pub async fn get_app_settings(state: State<'_, AppState>) -> Result<AppSettings, CommandError> {
+    let guard = state
+        .settings
+        .read()
+        .map_err(|_| CommandError::database_error("Settings lock poisoned"))?;
+    Ok(guard.clone())
+}
+
+#[tauri::command]
+pub async fn save_app_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: AppSettings,
+) -> Result<AppSettings, CommandError> {
+    let db = state.db.clone();
+    let to_save = settings.clone();
+    tokio::task::spawn_blocking(move || {
+        db.with_conn(|conn| SettingsRepository::save_settings(conn, &to_save))
+    })
+    .await
+    .map_err(|e| CommandError::database_error(e.to_string()))??;
+
+    {
+        let mut guard = state
+            .settings
+            .write()
+            .map_err(|_| CommandError::database_error("Settings lock poisoned"))?;
+        *guard = settings.clone();
+    }
+
+    if let Some(tray) = app.tray_by_id(crate::MAIN_TRAY_ID) {
+        let _ = tray.set_visible(settings.tray_enabled);
+    }
+
+    Ok(settings)
+}
+
+#[tauri::command]
+pub async fn hide_to_tray(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    let tray_enabled = state
+        .settings
+        .read()
+        .map_err(|_| CommandError::database_error("Settings lock poisoned"))?
+        .tray_enabled;
+
+    if !tray_enabled {
+        return Err(CommandError::bad_request("系统托盘尚未启用，无法隐藏到托盘"));
+    }
+
+    if let Some(tray) = app.tray_by_id(crate::MAIN_TRAY_ID) {
+        let _ = tray.set_visible(true);
+    }
+
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+
+    Ok(())
 }

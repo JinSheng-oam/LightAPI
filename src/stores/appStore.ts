@@ -1,6 +1,7 @@
 import { writable, get } from 'svelte/store';
 import { api } from '../lib/api';
 import type {
+  AppSettings,
   CanonicalFolder,
   CanonicalProject,
   CanonicalRequest,
@@ -27,6 +28,13 @@ export const theme = writable<'dark' | 'light'>('dark');
 export const showImportModal = writable<boolean>(false);
 export const showEnvModal = writable<boolean>(false);
 export const showNewProjectModal = writable<boolean>(false);
+export const showSettingsModal = writable<boolean>(false);
+
+export const appSettings = writable<AppSettings>({
+  tray_enabled: true,
+  close_to_tray: true,
+  minimize_to_tray: false,
+});
 
 export function selectRequest(req: CanonicalRequest | null) {
   activeRequest.set(req);
@@ -57,7 +65,13 @@ export function resolveVariables(template: string, env: Environment | null): str
 // App initialization loader
 export async function loadInitialData() {
   try {
-    const list = await api.listProjects();
+    const [list, loadedSettings] = await Promise.all([
+      api.listProjects(),
+      api.getAppSettings().catch(() => null),
+    ]);
+    if (loadedSettings) {
+      appSettings.set(loadedSettings);
+    }
     projects.set(list);
 
     if (list.length > 0) {

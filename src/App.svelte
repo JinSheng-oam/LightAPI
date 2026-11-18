@@ -15,6 +15,7 @@
   import ImportWizardModal from './components/ImportWizardModal.svelte';
   import EnvironmentModal from './components/EnvironmentModal.svelte';
   import NewProjectModal from './components/NewProjectModal.svelte';
+  import SettingsModal from './components/SettingsModal.svelte';
 
   let responseHeightPct = $state(44);
   let isDragging = $state(false);
@@ -122,4 +123,5 @@
   <ImportWizardModal />
   <EnvironmentModal />
   <NewProjectModal />
+  <SettingsModal />
 </div>

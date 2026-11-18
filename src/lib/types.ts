@@ -165,3 +165,9 @@ export interface ExecuteResponseOutput {
   content_type?: string | null;
   redacted_url: string;
 }
+
+export interface AppSettings {
+  tray_enabled: boolean;
+  close_to_tray: boolean;
+  minimize_to_tray: boolean;
+}

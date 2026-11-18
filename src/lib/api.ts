@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  AppSettings,
   CanonicalFolder,
   CanonicalProject,
   CanonicalRequest,
@@ -69,4 +70,12 @@ export const api = {
     invoke<ImportPreview>('preview_import', { content, fileName }),
   commitImport: (content: string, fileName: string) =>
     invoke<ImportReport>('commit_import', { content, fileName }),
+
+  // Settings & Tray
+  getAppSettings: () =>
+    invoke<AppSettings>('get_app_settings'),
+  saveAppSettings: (settings: AppSettings) =>
+    invoke<AppSettings>('save_app_settings', { settings }),
+  hideToTray: () =>
+    invoke<void>('hide_to_tray'),
 };

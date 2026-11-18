@@ -3,12 +3,14 @@ pub mod history;
 pub mod importer;
 pub mod project;
 pub mod request;
+pub mod settings;
 
 pub use environment::*;
 pub use history::*;
 pub use importer::*;
 pub use project::*;
 pub use request::*;
+pub use settings::*;
 
 #[cfg(test)]
 mod tests {

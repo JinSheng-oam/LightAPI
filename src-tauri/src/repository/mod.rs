@@ -3,11 +3,13 @@ pub mod history_repo;
 pub mod migrations;
 pub mod project_repo;
 pub mod request_repo;
+pub mod settings_repo;
 
 pub use env_repo::EnvironmentRepository;
 pub use history_repo::HistoryRepository;
 pub use project_repo::ProjectRepository;
 pub use request_repo::RequestRepository;
+pub use settings_repo::SettingsRepository;
 
 use crate::error::CommandError;
 use rusqlite::Connection;
