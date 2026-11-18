@@ -1874,3 +1874,39 @@ input[type="radio"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Unsaved Indicator & Toast */
+.dirty-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-warn);
+  margin-left: 2px;
+}
+
+.app-toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 1300;
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-modal);
+  animation: modalIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.app-toast-success {
+  border-color: var(--status-ok);
+  color: var(--status-ok);
+}
+
+.app-toast-error {
+  border-color: var(--status-danger);
+  color: var(--status-danger);
+}

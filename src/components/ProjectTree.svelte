@@ -6,6 +6,8 @@
     activeRequest,
     historyList,
     selectRequest,
+    askConfirm,
+    showToast,
   } from '../stores/appStore';
   import { api } from '../lib/api';
   import type { CanonicalFolder, CanonicalRequest, HttpMethod, RequestHistory } from '../lib/types';
@@ -62,7 +64,7 @@
       newFolderName = '';
       showNewFolderInput = false;
     } catch (e) {
-      alert(`创建目录失败: ${e}`);
+      showToast(`创建目录失败: ${e}`, 'error');
     }
   }
 
@@ -82,13 +84,19 @@
       await api.saveFolder(updated);
       folders.update((list) => list.map((f) => (f.id === folder.id ? updated : f)));
     } catch (e) {
-      alert(`重命名目录失败: ${e}`);
+      showToast(`重命名目录失败: ${e}`, 'error');
     }
   }
 
   async function removeFolder(event: MouseEvent, folder: CanonicalFolder) {
     event.stopPropagation();
-    if (!confirm(`确定删除目录「${folder.name}」吗？目录下的接口将移至根目录。`)) return;
+    const ok = await askConfirm({
+      title: '删除目录',
+      message: `确定删除目录「${folder.name}」吗？目录下的接口将移至根目录。`,
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteFolder(folder.id);
       folders.update((list) => list.filter((f) => f.id !== folder.id));
@@ -99,7 +107,7 @@
         activeRequest.set({ ...$activeRequest, folder_id: null });
       }
     } catch (e) {
-      alert(`删除目录失败: ${e}`);
+      showToast(`删除目录失败: ${e}`, 'error');
     }
   }
 
@@ -129,13 +137,19 @@
       }
       selectRequest(saved);
     } catch (e) {
-      alert(`创建接口失败: ${e}`);
+      showToast(`创建接口失败: ${e}`, 'error');
     }
   }
 
   async function deleteRequest(event: MouseEvent, req: CanonicalRequest) {
     event.stopPropagation();
-    if (!confirm(`确定删除接口 "${req.name}" 吗？`)) return;
+    const ok = await askConfirm({
+      title: '删除接口',
+      message: `确定删除接口「${req.name}」吗？`,
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteRequest(req.id);
       requests.update((list) => list.filter((r) => r.id !== req.id));
@@ -143,7 +157,7 @@
         selectRequest($requests[0] || null);
       }
     } catch (e) {
-      alert(`删除接口失败: ${e}`);
+      showToast(`删除接口失败: ${e}`, 'error');
     }
   }
 
@@ -159,8 +173,9 @@
     try {
       await api.clearHistory($currentProject.id);
       historyList.set([]);
+      showToast('已清空请求历史', 'info');
     } catch (e) {
-      alert(`清空历史失败: ${e}`);
+      showToast(`清空历史失败: ${e}`, 'error');
     }
   }
 

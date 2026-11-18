@@ -55,6 +55,52 @@ export const showNewProjectModal = writable<boolean>(false);
 export const showDeleteProjectModal = writable<boolean>(false);
 export const showSettingsModal = writable<boolean>(false);
 
+export interface ConfirmDialogState {
+  title: string;
+  message: string;
+  confirmText?: string;
+  danger?: boolean;
+  resolve: (ok: boolean) => void;
+}
+
+export const confirmState = writable<ConfirmDialogState | null>(null);
+
+export function askConfirm(options: {
+  title: string;
+  message: string;
+  confirmText?: string;
+  danger?: boolean;
+}): Promise<boolean> {
+  return new Promise((resolve) => {
+    confirmState.set({ ...options, resolve });
+  });
+}
+
+export function resolveConfirm(ok: boolean) {
+  const current = get(confirmState);
+  if (current) {
+    confirmState.set(null);
+    current.resolve(ok);
+  }
+}
+
+export interface ToastState {
+  text: string;
+  type: 'info' | 'success' | 'error';
+}
+
+export const toastMessage = writable<ToastState | null>(null);
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function showToast(text: string, type: 'info' | 'success' | 'error' = 'info') {
+  if (toastTimer) clearTimeout(toastTimer);
+  toastMessage.set({ text, type });
+  toastTimer = setTimeout(() => {
+    toastMessage.set(null);
+    toastTimer = null;
+  }, 2800);
+}
+
 export const appSettings = writable<AppSettings>({
   theme: initialTheme,
   tray_enabled: true,
@@ -333,6 +379,6 @@ export async function loadSampleDemoProject() {
 
     await loadInitialData();
   } catch (e) {
-    alert(`加载示例项目失败: ${e}`);
+    showToast(`加载示例项目失败: ${e}`, 'error');
   }
 }

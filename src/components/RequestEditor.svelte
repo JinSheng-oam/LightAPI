@@ -10,9 +10,11 @@
     requests,
     folders,
     loadProjectHistory,
+    askConfirm,
+    showToast,
   } from '../stores/appStore';
   import { api } from '../lib/api';
-  import type { ExecuteRequestInput } from '../lib/types';
+  import type { CanonicalRequest, ExecuteRequestInput } from '../lib/types';
   import CustomSelect, { type SelectOption } from './CustomSelect.svelte';
 
   const methodOptions: SelectOption[] = [
@@ -50,6 +52,25 @@
   let currentSubTab: 'params' | 'headers' | 'body' | 'auth' = $state('params');
   let saveFeedback = $state(false);
 
+  function serializeForDirty(req: CanonicalRequest | null): string {
+    if (!req) return '';
+    return JSON.stringify({
+      name: req.name,
+      method: req.method,
+      path: req.path,
+      folder_id: req.folder_id ?? null,
+      params: req.params,
+      headers: req.headers,
+      body: req.body,
+      auth: req.auth,
+    });
+  }
+
+  let savedSnapshot = $state(serializeForDirty($activeRequest));
+  let isDirty = $derived(
+    $activeRequest !== null && serializeForDirty($activeRequest) !== savedSnapshot
+  );
+
   let resolvedUrlPreview = $derived(
     $activeRequest
       ? resolveVariables($activeRequest.path, $currentEnvironment)
@@ -62,10 +83,11 @@
       const saved = await api.saveRequest($activeRequest);
       requests.update((list) => list.map((r) => (r.id === saved.id ? saved : r)));
       activeRequest.set(saved);
+      savedSnapshot = serializeForDirty(saved);
       saveFeedback = true;
       setTimeout(() => (saveFeedback = false), 1500);
     } catch (e) {
-      alert(`保存请求失败: ${e}`);
+      showToast(`保存请求失败: ${e}`, 'error');
     }
   }
 
@@ -76,9 +98,12 @@
       $currentEnvironment?.is_production &&
       !['GET', 'HEAD', 'OPTIONS'].includes($activeRequest.method.toUpperCase())
     ) {
-      const ok = confirm(
-        `【生产环境安全保护】当前处于生产环境，即将发送具有副作用的 ${$activeRequest.method} 请求到:\n${resolvedUrlPreview}\n是否确认执行？`
-      );
+      const ok = await askConfirm({
+        title: '生产环境安全确认',
+        message: `当前处于生产环境，即将发送具有副作用的 ${$activeRequest.method} 请求到：\n${resolvedUrlPreview}\n\n是否确认执行？`,
+        confirmText: '继续发送',
+        danger: true,
+      });
       if (!ok) return;
     }
 
@@ -213,7 +238,7 @@
       $activeRequest.body.raw = JSON.stringify(parsed, null, 2);
       activeRequest.set($activeRequest);
     } catch {
-      alert('JSON 语法错误，无法自动格式化');
+      showToast('JSON 语法错误，无法自动格式化', 'error');
     }
   }
 
@@ -267,6 +292,9 @@
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           {saveFeedback ? '已保存' : '保存'}
+          {#if isDirty}
+            <span class="dirty-dot" title="有未保存修改"></span>
+          {/if}
         </button>
       </div>
     </div>

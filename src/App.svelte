@@ -5,6 +5,7 @@
     activeRequest,
     showNewProjectModal,
     showImportModal,
+    toastMessage,
     loadInitialData,
     loadSampleDemoProject,
   } from './stores/appStore';
@@ -17,6 +18,7 @@
   import NewProjectModal from './components/NewProjectModal.svelte';
   import DeleteProjectModal from './components/DeleteProjectModal.svelte';
   import SettingsModal from './components/SettingsModal.svelte';
+  import ConfirmModal from './components/ConfirmModal.svelte';
 
   let responseHeightPct = $state(44);
   let isDragging = $state(false);
@@ -126,4 +128,11 @@
   <NewProjectModal />
   <DeleteProjectModal />
   <SettingsModal />
+  <ConfirmModal />
+
+  {#if $toastMessage}
+    <div class="app-toast app-toast-{$toastMessage.type}" role="status" aria-live="polite">
+      {$toastMessage.text}
+    </div>
+  {/if}
 </div>

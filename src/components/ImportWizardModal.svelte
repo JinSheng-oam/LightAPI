@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { showImportModal, projects, currentProject, loadProjectDetails } from '../stores/appStore';
+  import { showImportModal, projects, currentProject, loadProjectDetails, showToast } from '../stores/appStore';
   import { api } from '../lib/api';
   import type { ImportPreview } from '../lib/types';
 
@@ -34,7 +34,7 @@
     errorMsg = null;
     try {
       const report = await api.commitImport(rawContent, fileName);
-      alert(`导入成功，共导入 ${report.imported} 条接口。`);
+      showToast(`导入成功，共导入 ${report.imported} 条接口`, 'success');
       showImportModal.set(false);
       const list = await api.listProjects();
       projects.set(list);

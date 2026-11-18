@@ -4,61 +4,88 @@
     currentEnvironment,
     environments,
     currentProject,
+    askConfirm,
+    showToast,
   } from '../stores/appStore';
   import { api } from '../lib/api';
+  import type { Environment } from '../lib/types';
+
+  let draftEnvs = $state<Environment[]>([]);
+  let activeDraftId = $state<string | null>(null);
+  let wasOpen = $state(false);
+  let isSaving = $state(false);
+
+  let activeDraft = $derived(
+    draftEnvs.find((e) => e.id === activeDraftId) ?? null
+  );
+
+  $effect(() => {
+    if ($showEnvModal && !wasOpen) {
+      draftEnvs = $environments.map((e) => structuredClone($state.snapshot(e)));
+      activeDraftId = $currentEnvironment?.id ?? draftEnvs[0]?.id ?? null;
+      wasOpen = true;
+    } else if (!$showEnvModal && wasOpen) {
+      wasOpen = false;
+    }
+  });
 
   function addVariable() {
-    if (!$currentEnvironment) return;
-    $currentEnvironment.variables.push({
+    if (!activeDraft) return;
+    activeDraft.variables.push({
       key: '',
       value: '',
       is_secret: false,
       enabled: true,
       description: '',
     });
-    currentEnvironment.set($currentEnvironment);
   }
 
   function removeVariable(index: number) {
-    if (!$currentEnvironment) return;
-    $currentEnvironment.variables.splice(index, 1);
-    currentEnvironment.set($currentEnvironment);
+    if (!activeDraft) return;
+    activeDraft.variables.splice(index, 1);
   }
 
   function addBaseUrl() {
-    if (!$currentEnvironment) return;
-    $currentEnvironment.base_urls.push({
-      key: $currentEnvironment.base_urls.length === 0 ? 'default' : `service_${$currentEnvironment.base_urls.length + 1}`,
+    if (!activeDraft) return;
+    activeDraft.base_urls.push({
+      key:
+        activeDraft.base_urls.length === 0
+          ? 'default'
+          : `service_${activeDraft.base_urls.length + 1}`,
       url: 'http://localhost:8080',
       description: '',
-      enabled: $currentEnvironment.base_urls.length === 0,
+      enabled: activeDraft.base_urls.length === 0,
     });
-    currentEnvironment.set($currentEnvironment);
   }
 
   function removeBaseUrl(index: number) {
-    if (!$currentEnvironment) return;
-    $currentEnvironment.base_urls.splice(index, 1);
-    currentEnvironment.set($currentEnvironment);
+    if (!activeDraft) return;
+    activeDraft.base_urls.splice(index, 1);
   }
 
   async function saveEnvironment() {
-    if (!$currentEnvironment) return;
+    if (!activeDraft || isSaving) return;
+    isSaving = true;
     try {
-      await api.saveEnvironment($currentEnvironment);
+      const toSave = structuredClone($state.snapshot(activeDraft));
+      await api.saveEnvironment(toSave);
       environments.update((list) =>
-        list.map((e) => (e.id === $currentEnvironment!.id ? $currentEnvironment! : e))
+        list.map((e) => (e.id === toSave.id ? toSave : e))
       );
+      currentEnvironment.set(toSave);
+      showToast('环境配置已保存', 'success');
       showEnvModal.set(false);
     } catch (e) {
-      alert(`保存环境配置失败: ${e}`);
+      showToast(`保存环境配置失败: ${e}`, 'error');
+    } finally {
+      isSaving = false;
     }
   }
 
   async function createNewEnvironment() {
     if (!$currentProject) return;
-    const nextIdx = $environments.length + 1;
-    const newEnv = {
+    const nextIdx = draftEnvs.length + 1;
+    const newEnv: Environment = {
       id: crypto.randomUUID(),
       project_id: $currentProject.id,
       name: nextIdx === 1 ? '开发环境' : `环境 ${nextIdx}`,
@@ -76,15 +103,43 @@
 
     try {
       await api.saveEnvironment(newEnv);
+      draftEnvs = [...draftEnvs, structuredClone(newEnv)];
+      activeDraftId = newEnv.id;
       environments.update((list) => [...list, newEnv]);
       currentEnvironment.set(newEnv);
     } catch (e) {
-      alert(`创建新环境失败: ${e}`);
+      showToast(`创建新环境失败: ${e}`, 'error');
+    }
+  }
+
+  async function deleteActiveEnvironment() {
+    if (!activeDraft) return;
+    const target = activeDraft;
+    const ok = await askConfirm({
+      title: '删除环境',
+      message: `确定删除环境「${target.name || '未命名'}」吗？该环境下的前置 URL 与变量配置将被移除。`,
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
+
+    try {
+      await api.deleteEnvironment(target.id);
+      draftEnvs = draftEnvs.filter((e) => e.id !== target.id);
+      activeDraftId = draftEnvs[0]?.id ?? null;
+
+      environments.update((list) => list.filter((e) => e.id !== target.id));
+      if ($currentEnvironment?.id === target.id) {
+        currentEnvironment.set(draftEnvs[0] ? structuredClone($state.snapshot(draftEnvs[0])) : null);
+      }
+      showToast('已删除环境', 'info');
+    } catch (e) {
+      showToast(`删除环境失败: ${e}`, 'error');
     }
   }
 
   function handleBackdropKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && $showEnvModal) {
       showEnvModal.set(false);
     }
   }
@@ -115,12 +170,12 @@
       <!-- Environment Switcher Bar -->
       <div class="env-tabs-bar">
         <div class="env-tabs-list">
-          {#each $environments as env}
+          {#each draftEnvs as env}
             <button
               type="button"
               class="env-tab-pill"
-              class:active={$currentEnvironment?.id === env.id}
-              onclick={() => currentEnvironment.set(env)}
+              class:active={activeDraft?.id === env.id}
+              onclick={() => (activeDraftId = env.id)}
             >
               <span
                 class="cselect-dot"
@@ -135,7 +190,7 @@
         </button>
       </div>
 
-      {#if !$currentEnvironment}
+      {#if !activeDraft}
         <div class="modal-body" style="padding: 36px 20px; align-items: center; text-align: center; color: var(--text-muted);">
           <span>当前项目暂无环境配置</span>
           <button type="button" class="ctrl-btn primary" style="margin-top: 6px;" onclick={createNewEnvironment}>
@@ -154,12 +209,12 @@
                 class="ctrl-input"
                 style="width: 100%; height: 32px;"
                 placeholder="例如：开发环境"
-                bind:value={$currentEnvironment.name}
+                bind:value={activeDraft.name}
               />
             </div>
 
-            <label class="prod-toggle-card" class:active={$currentEnvironment.is_production}>
-              <input type="checkbox" bind:checked={$currentEnvironment.is_production} />
+            <label class="prod-toggle-card" class:active={activeDraft.is_production}>
+              <input type="checkbox" bind:checked={activeDraft.is_production} />
               <span>生产环境保护 (PROD)</span>
             </label>
           </div>
@@ -187,12 +242,12 @@
                 </tr>
               </thead>
               <tbody>
-                {#if $currentEnvironment.base_urls.length === 0}
+                {#if activeDraft.base_urls.length === 0}
                   <tr>
                     <td colspan="5" class="kv-empty-cell">暂无前置 URL，点击右上角「+ 添加地址」配置</td>
                   </tr>
                 {:else}
-                  {#each $currentEnvironment.base_urls as b, idx}
+                  {#each activeDraft.base_urls as b, idx}
                     <tr class="kv-row">
                       <td style="text-align: center;">
                         <input
@@ -200,7 +255,7 @@
                           name="main_base_url"
                           checked={b.enabled}
                           onchange={() => {
-                            $currentEnvironment!.base_urls.forEach((u, i) => (u.enabled = i === idx));
+                            activeDraft!.base_urls.forEach((u, i) => (u.enabled = i === idx));
                           }}
                         />
                       </td>
@@ -240,12 +295,12 @@
                 </tr>
               </thead>
               <tbody>
-                {#if $currentEnvironment.variables.length === 0}
+                {#if activeDraft.variables.length === 0}
                   <tr>
                     <td colspan="5" class="kv-empty-cell">暂无环境变量，点击右上角「+ 添加变量」配置</td>
                   </tr>
                 {:else}
-                  {#each $currentEnvironment.variables as v, idx}
+                  {#each activeDraft.variables as v, idx}
                     <tr class="kv-row">
                       <td style="text-align: center;"><input type="checkbox" bind:checked={v.enabled} /></td>
                       <td><input type="text" class="kv-key" bind:value={v.key} placeholder="token" /></td>
@@ -270,11 +325,20 @@
         </div>
       {/if}
 
-      <div class="modal-footer" style="justify-content: flex-end; gap: 8px;">
-        <button type="button" class="ctrl-btn ghost" onclick={() => showEnvModal.set(false)}>取消</button>
-        <button type="button" class="ctrl-btn primary" disabled={!$currentEnvironment} onclick={saveEnvironment}>
-          保存配置
-        </button>
+      <div class="modal-footer">
+        <div>
+          {#if activeDraft}
+            <button type="button" class="ctrl-btn danger" onclick={deleteActiveEnvironment}>
+              删除环境
+            </button>
+          {/if}
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="ctrl-btn ghost" onclick={() => showEnvModal.set(false)}>取消</button>
+          <button type="button" class="ctrl-btn primary" disabled={!activeDraft || isSaving} onclick={saveEnvironment}>
+            {isSaving ? '保存中...' : '保存配置'}
+          </button>
+        </div>
       </div>
     </div>
   </div>

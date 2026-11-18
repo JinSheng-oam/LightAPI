@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { activeResponse, isExecuting, executionError } from '../stores/appStore';
+  import { activeResponse, isExecuting, executionError, showToast } from '../stores/appStore';
 
   let respSubTab: 'pretty' | 'raw' | 'headers' = $state('pretty');
   let copyFeedback = $state('');
@@ -34,7 +34,7 @@
       copyFeedback = '已复制';
       setTimeout(() => (copyFeedback = ''), 2000);
     } catch {
-      alert('复制失败');
+      showToast('复制失败', 'error');
     }
   }
 </script>
