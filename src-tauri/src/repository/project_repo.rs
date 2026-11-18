@@ -149,6 +149,10 @@ impl ProjectRepository {
     }
 
     pub fn delete_folder(conn: &Connection, id: &str) -> Result<(), CommandError> {
+        conn.execute(
+            "UPDATE requests SET folder_id = NULL WHERE folder_id = ?1",
+            params![id],
+        )?;
         conn.execute("DELETE FROM folders WHERE id = ?1", params![id])?;
         Ok(())
     }

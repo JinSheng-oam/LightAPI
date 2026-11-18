@@ -7,10 +7,14 @@
     selectRequest,
   } from '../stores/appStore';
   import { api } from '../lib/api';
-  import type { CanonicalRequest, HttpMethod } from '../lib/types';
+  import type { CanonicalFolder, CanonicalRequest, HttpMethod } from '../lib/types';
 
   let searchQuery = $state('');
   let collapsedFolders = $state<Record<string, boolean>>({});
+  let showNewFolderInput = $state(false);
+  let newFolderName = $state('');
+  let editingFolderId = $state<string | null>(null);
+  let editingFolderName = $state('');
 
   let filteredRequests = $derived(
     $requests.filter((r) => {
@@ -33,12 +37,76 @@
     collapsedFolders[folderId] = !collapsedFolders[folderId];
   }
 
-  async function createNewRequest() {
+  async function submitNewFolder() {
+    if (!$currentProject) return;
+    const trimmed = newFolderName.trim();
+    if (!trimmed) {
+      showNewFolderInput = false;
+      return;
+    }
+
+    const folder: CanonicalFolder = {
+      id: crypto.randomUUID(),
+      project_id: $currentProject.id,
+      parent_id: null,
+      name: trimmed,
+      sort_order: $folders.length + 1,
+      source_id: null,
+    };
+
+    try {
+      await api.saveFolder(folder);
+      folders.update((list) => [...list, folder]);
+      newFolderName = '';
+      showNewFolderInput = false;
+    } catch (e) {
+      alert(`创建目录失败: ${e}`);
+    }
+  }
+
+  function startRenameFolder(event: MouseEvent, folder: CanonicalFolder) {
+    event.stopPropagation();
+    editingFolderId = folder.id;
+    editingFolderName = folder.name;
+  }
+
+  async function commitRenameFolder(folder: CanonicalFolder) {
+    const trimmed = editingFolderName.trim();
+    editingFolderId = null;
+    if (!trimmed || trimmed === folder.name) return;
+
+    const updated: CanonicalFolder = { ...folder, name: trimmed };
+    try {
+      await api.saveFolder(updated);
+      folders.update((list) => list.map((f) => (f.id === folder.id ? updated : f)));
+    } catch (e) {
+      alert(`重命名目录失败: ${e}`);
+    }
+  }
+
+  async function removeFolder(event: MouseEvent, folder: CanonicalFolder) {
+    event.stopPropagation();
+    if (!confirm(`确定删除目录「${folder.name}」吗？目录下的接口将移至根目录。`)) return;
+    try {
+      await api.deleteFolder(folder.id);
+      folders.update((list) => list.filter((f) => f.id !== folder.id));
+      requests.update((list) =>
+        list.map((r) => (r.folder_id === folder.id ? { ...r, folder_id: null } : r))
+      );
+      if ($activeRequest?.folder_id === folder.id) {
+        activeRequest.set({ ...$activeRequest, folder_id: null });
+      }
+    } catch (e) {
+      alert(`删除目录失败: ${e}`);
+    }
+  }
+
+  async function createNewRequest(folderId: string | null = null) {
     if (!$currentProject) return;
     const newReq: CanonicalRequest = {
       id: crypto.randomUUID(),
       project_id: $currentProject.id,
-      folder_id: null,
+      folder_id: folderId,
       name: '新接口',
       method: 'GET',
       path: '/api/example',
@@ -54,7 +122,10 @@
     try {
       const saved = await api.saveRequest(newReq);
       requests.update((list) => [saved, ...list]);
-      activeRequest.set(saved);
+      if (folderId) {
+        collapsedFolders[folderId] = false;
+      }
+      selectRequest(saved);
     } catch (e) {
       alert(`创建接口失败: ${e}`);
     }
@@ -67,7 +138,7 @@
       await api.deleteRequest(req.id);
       requests.update((list) => list.filter((r) => r.id !== req.id));
       if ($activeRequest?.id === req.id) {
-        activeRequest.set($requests[0] || null);
+        selectRequest($requests[0] || null);
       }
     } catch (e) {
       alert(`删除接口失败: ${e}`);
@@ -81,18 +152,52 @@
       <span>接口目录</span>
       <span class="sidebar-count">{filteredRequests.length}</span>
     </div>
-    <button
-      type="button"
-      class="ctrl-btn"
-      style="height: 26px; padding: 0 8px; font-size: 11.5px;"
-      onclick={createNewRequest}
-      disabled={!$currentProject}
-      title="新建接口"
-    >
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      接口
-    </button>
+    <div style="display: flex; align-items: center; gap: 4px;">
+      <button
+        type="button"
+        class="ctrl-btn ghost"
+        style="height: 26px; padding: 0 6px; font-size: 11.5px;"
+        onclick={() => {
+          showNewFolderInput = !showNewFolderInput;
+          newFolderName = '';
+        }}
+        disabled={!$currentProject}
+        title="新建目录"
+      >
+        + 目录
+      </button>
+      <button
+        type="button"
+        class="ctrl-btn"
+        style="height: 26px; padding: 0 8px; font-size: 11.5px;"
+        onclick={() => createNewRequest(null)}
+        disabled={!$currentProject}
+        title="新建接口"
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        接口
+      </button>
+    </div>
   </div>
+
+  {#if showNewFolderInput && $currentProject}
+    <div class="new-folder-bar">
+      <input
+        type="text"
+        class="ctrl-input"
+        style="flex: 1; height: 26px; font-size: 12px;"
+        placeholder="输入目录名称，回车确认"
+        bind:value={newFolderName}
+        onkeydown={(e) => {
+          if (e.key === 'Enter') submitNewFolder();
+          if (e.key === 'Escape') showNewFolderInput = false;
+        }}
+      />
+      <button type="button" class="ctrl-btn primary" style="height: 26px; padding: 0 8px; font-size: 11.5px;" onclick={submitNewFolder}>
+        确定
+      </button>
+    </div>
+  {/if}
 
   <div class="sidebar-search">
     <div class="search-box">
@@ -110,7 +215,7 @@
       <div style="padding: 36px 16px; color: var(--text-muted); font-size: 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px;">
         <span>暂未选择项目</span>
       </div>
-    {:else if filteredRequests.length === 0}
+    {:else if filteredRequests.length === 0 && ($folders.length === 0 || searchQuery.trim())}
       <div style="padding: 36px 16px; color: var(--text-muted); font-size: 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px;">
         <span>{searchQuery.trim() ? '无匹配接口' : '当前项目暂无接口'}</span>
         {#if !searchQuery.trim()}
@@ -118,7 +223,7 @@
             type="button"
             class="ctrl-btn"
             style="height: 26px; font-size: 11.5px;"
-            onclick={createNewRequest}
+            onclick={() => createNewRequest(null)}
           >
             + 新建接口
           </button>
@@ -127,32 +232,75 @@
     {:else}
       {#each $folders as folder}
         {@const folderReqs = filteredRequests.filter((r) => r.folder_id === folder.id)}
-        {#if folderReqs.length > 0}
+        {@const showFolder = !searchQuery.trim() || folderReqs.length > 0 || folder.name.toLowerCase().includes(searchQuery.trim().toLowerCase())}
+        {#if showFolder}
           <div class="tree-node">
-            <button
-              type="button"
-              class="folder-header"
-              onclick={() => toggleFolder(folder.id)}
-            >
-              <span class="folder-left">
-                <svg
-                  class="folder-chevron"
-                  class:collapsed={collapsedFolders[folder.id]}
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
+            <div class="folder-header">
+              {#if editingFolderId === folder.id}
+                <input
+                  type="text"
+                  class="ctrl-input"
+                  style="flex: 1; height: 22px; font-size: 12px; padding: 0 6px;"
+                  bind:value={editingFolderName}
+                  onblur={() => commitRenameFolder(folder)}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') commitRenameFolder(folder);
+                    if (e.key === 'Escape') editingFolderId = null;
+                  }}
+                />
+              {:else}
+                <button
+                  type="button"
+                  class="folder-toggle-btn"
+                  onclick={() => toggleFolder(folder.id)}
+                  ondblclick={(e) => startRenameFolder(e, folder)}
+                  title="点击展开/收起，双击重命名"
                 >
-                  <polyline points="6 9 12 15 18 9"/>
-                </svg>
-                <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{folder.name}</span>
-              </span>
-              <span style="color: var(--text-muted); font-size: 11px; font-family: var(--font-mono);">{folderReqs.length}</span>
-            </button>
+                  <svg
+                    class="folder-chevron"
+                    class:collapsed={collapsedFolders[folder.id]}
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                  <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{folder.name}</span>
+                </button>
+              {/if}
+
+              <div class="folder-right">
+                <span class="folder-count">{folderReqs.length}</span>
+                <div class="folder-actions">
+                  <button
+                    type="button"
+                    class="leaf-action-btn"
+                    title="在此目录下新建接口"
+                    onclick={(e) => {
+                      e.stopPropagation();
+                      createNewRequest(folder.id);
+                    }}
+                  >+</button>
+                  <button
+                    type="button"
+                    class="leaf-action-btn"
+                    title="重命名目录"
+                    onclick={(e) => startRenameFolder(e, folder)}
+                  >✎</button>
+                  <button
+                    type="button"
+                    class="leaf-action-btn"
+                    title="删除目录"
+                    onclick={(e) => removeFolder(e, folder)}
+                  >×</button>
+                </div>
+              </div>
+            </div>
             {#if !collapsedFolders[folder.id]}
               <div class="folder-children">
                 {#each folderReqs as req}

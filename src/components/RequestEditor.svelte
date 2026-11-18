@@ -8,6 +8,7 @@
     executionError,
     resolveVariables,
     requests,
+    folders,
   } from '../stores/appStore';
   import { api } from '../lib/api';
   import type { ExecuteRequestInput } from '../lib/types';
@@ -39,6 +40,11 @@
     { value: 'header', label: 'Header' },
     { value: 'query', label: 'Query Param' },
   ];
+
+  let folderOptions = $derived<SelectOption[]>([
+    { value: '', label: '根目录' },
+    ...$folders.map((f) => ({ value: f.id, label: f.name })),
+  ]);
 
   let currentSubTab: 'params' | 'headers' | 'body' | 'auth' = $state('params');
   let saveFeedback = $state(false);
@@ -238,6 +244,19 @@
         onchange={saveCurrentRequest}
       />
       <div style="display: flex; align-items: center; gap: 8px;">
+        <CustomSelect
+          value={$activeRequest.folder_id || ''}
+          options={folderOptions}
+          variant="compact"
+          ariaLabel="所属目录"
+          minWidth="120px"
+          onchange={(v) => {
+            if ($activeRequest) {
+              $activeRequest.folder_id = v || null;
+              saveCurrentRequest();
+            }
+          }}
+        />
         <button
           type="button"
           class="ctrl-btn"
