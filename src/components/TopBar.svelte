@@ -11,7 +11,8 @@
     showNewProjectModal,
     showDeleteProjectModal,
     showSettingsModal,
-    loadProjectDetails,
+    selectProject,
+    selectEnvironment,
   } from '../stores/appStore';
   import CustomSelect, { type SelectOption } from './CustomSelect.svelte';
 
@@ -30,15 +31,14 @@
   function handleProjectSelect(selectedId: string) {
     const found = $projects.find((p) => p.id === selectedId);
     if (found) {
-      currentProject.set(found);
-      loadProjectDetails(found.id);
+      void selectProject(found);
     }
   }
 
   function handleEnvSelect(selectedId: string) {
     const found = $environments.find((e) => e.id === selectedId);
     if (found) {
-      currentEnvironment.set(found);
+      selectEnvironment(found);
     }
   }
 

@@ -26,6 +26,67 @@ export const isExecuting = writable<boolean>(false);
 export const executionError = writable<string | null>(null);
 
 const THEME_STORAGE_KEY = 'lightapi.theme';
+const LAST_PROJECT_KEY = 'lightapi.lastProjectId';
+const LAST_REQUEST_MAP_KEY = 'lightapi.lastRequestMap';
+const LAST_ENV_MAP_KEY = 'lightapi.lastEnvMap';
+const REQUEST_SUBTAB_MAP_KEY = 'lightapi.requestSubTabMap';
+const LAST_EDITOR_SUBTAB_KEY = 'lightapi.lastEditorSubTab';
+
+export type EditorSubTab = 'params' | 'headers' | 'body' | 'auth';
+
+function isEditorSubTab(val: unknown): val is EditorSubTab {
+  return val === 'params' || val === 'headers' || val === 'body' || val === 'auth';
+}
+
+function readStorageString(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorageString(key: string, value: string | null) {
+  try {
+    if (value === null) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, value);
+    }
+  } catch {}
+}
+
+function readStorageMap<T extends string>(key: string): Record<string, T> {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStorageMap<T extends string>(key: string, map: Record<string, T>) {
+  try {
+    localStorage.setItem(key, JSON.stringify(map));
+  } catch {}
+}
+
+export function getSavedEditorSubTab(requestId: string): EditorSubTab {
+  const map = readStorageMap<EditorSubTab>(REQUEST_SUBTAB_MAP_KEY);
+  const perReq = map[requestId];
+  if (isEditorSubTab(perReq)) return perReq;
+  const last = readStorageString(LAST_EDITOR_SUBTAB_KEY);
+  return isEditorSubTab(last) ? last : 'params';
+}
+
+export function setSavedEditorSubTab(requestId: string, tab: EditorSubTab) {
+  const map = readStorageMap<EditorSubTab>(REQUEST_SUBTAB_MAP_KEY);
+  map[requestId] = tab;
+  writeStorageMap(REQUEST_SUBTAB_MAP_KEY, map);
+  writeStorageString(LAST_EDITOR_SUBTAB_KEY, tab);
+}
 
 function readInitialTheme(): 'dark' | 'light' {
   try {
@@ -126,6 +187,28 @@ export function selectRequest(req: CanonicalRequest | null) {
   activeRequest.set(req);
   activeResponse.set(null);
   executionError.set(null);
+  if (req) {
+    const map = readStorageMap<string>(LAST_REQUEST_MAP_KEY);
+    map[req.project_id] = req.id;
+    writeStorageMap(LAST_REQUEST_MAP_KEY, map);
+  }
+}
+
+export function selectEnvironment(env: Environment | null) {
+  currentEnvironment.set(env);
+  if (env) {
+    const map = readStorageMap<string>(LAST_ENV_MAP_KEY);
+    map[env.project_id] = env.id;
+    writeStorageMap(LAST_ENV_MAP_KEY, map);
+  }
+}
+
+export async function selectProject(project: CanonicalProject | null) {
+  currentProject.set(project);
+  writeStorageString(LAST_PROJECT_KEY, project ? project.id : null);
+  if (project) {
+    await loadProjectDetails(project.id);
+  }
 }
 
 function escapeRegExp(str: string): string {
@@ -169,9 +252,12 @@ export async function loadInitialData() {
     projects.set(list);
 
     if (list.length > 0) {
-      const first = list[0];
-      currentProject.set(first);
-      await loadProjectDetails(first.id);
+      const lastProjectId = readStorageString(LAST_PROJECT_KEY);
+      const targetProject =
+        (lastProjectId ? list.find((p) => p.id === lastProjectId) : undefined) || list[0];
+      currentProject.set(targetProject);
+      writeStorageString(LAST_PROJECT_KEY, targetProject.id);
+      await loadProjectDetails(targetProject.id);
     } else {
       currentProject.set(null);
       folders.set([]);
@@ -210,12 +296,20 @@ export async function loadProjectDetails(projectId: string) {
     historyList.set(hList);
 
     if (eList.length > 0) {
-      currentEnvironment.set(eList[0]);
+      const envMap = readStorageMap<string>(LAST_ENV_MAP_KEY);
+      const lastEnvId = envMap[projectId];
+      const targetEnv =
+        (lastEnvId ? eList.find((e) => e.id === lastEnvId) : undefined) || eList[0];
+      selectEnvironment(targetEnv);
     } else {
-      currentEnvironment.set(null);
+      selectEnvironment(null);
     }
 
-    selectRequest(rList[0] || null);
+    const reqMap = readStorageMap<string>(LAST_REQUEST_MAP_KEY);
+    const lastReqId = reqMap[projectId];
+    const targetReq =
+      (lastReqId ? rList.find((r) => r.id === lastReqId) : undefined) || rList[0] || null;
+    selectRequest(targetReq);
   } catch (e) {
     console.error('Failed to load project details:', e);
   }

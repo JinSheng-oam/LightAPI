@@ -12,6 +12,9 @@
     loadProjectHistory,
     askConfirm,
     showToast,
+    getSavedEditorSubTab,
+    setSavedEditorSubTab,
+    type EditorSubTab,
   } from '../stores/appStore';
   import { api } from '../lib/api';
   import type { CanonicalRequest, ExecuteRequestInput } from '../lib/types';
@@ -49,8 +52,17 @@
     ...$folders.map((f) => ({ value: f.id, label: f.name })),
   ]);
 
-  let currentSubTab: 'params' | 'headers' | 'body' | 'auth' = $state('params');
+  let currentSubTab: EditorSubTab = $state(
+    $activeRequest ? getSavedEditorSubTab($activeRequest.id) : 'params'
+  );
   let saveFeedback = $state(false);
+
+  function selectSubTab(tab: EditorSubTab) {
+    currentSubTab = tab;
+    if ($activeRequest) {
+      setSavedEditorSubTab($activeRequest.id, tab);
+    }
+  }
 
   function serializeForDirty(req: CanonicalRequest | null): string {
     if (!req) return '';
@@ -347,7 +359,7 @@
         tabindex={currentSubTab === 'params' ? 0 : -1}
         class="tab-btn"
         class:active={currentSubTab === 'params'}
-        onclick={() => (currentSubTab = 'params')}
+        onclick={() => selectSubTab('params')}
       >
         Params
         {#if $activeRequest.params.length > 0}
@@ -363,7 +375,7 @@
         tabindex={currentSubTab === 'headers' ? 0 : -1}
         class="tab-btn"
         class:active={currentSubTab === 'headers'}
-        onclick={() => (currentSubTab = 'headers')}
+        onclick={() => selectSubTab('headers')}
       >
         Headers
         {#if $activeRequest.headers.length > 0}
@@ -379,7 +391,7 @@
         tabindex={currentSubTab === 'body' ? 0 : -1}
         class="tab-btn"
         class:active={currentSubTab === 'body'}
-        onclick={() => (currentSubTab = 'body')}
+        onclick={() => selectSubTab('body')}
       >
         Body
         {#if $activeRequest.body.mode !== 'none'}
@@ -403,7 +415,7 @@
         tabindex={currentSubTab === 'auth' ? 0 : -1}
         class="tab-btn"
         class:active={currentSubTab === 'auth'}
-        onclick={() => (currentSubTab = 'auth')}
+        onclick={() => selectSubTab('auth')}
       >
         Auth
         {#if $activeRequest.auth.auth_type !== 'none'}
