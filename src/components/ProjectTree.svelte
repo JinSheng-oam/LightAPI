@@ -6,6 +6,7 @@
     activeRequest,
     historyList,
     selectRequest,
+    loadProjectHistory,
     askConfirm,
     showToast,
   } from '../stores/appStore';
@@ -14,6 +15,8 @@
 
   let sidebarTab = $state<'tree' | 'history'>('tree');
   let searchQuery = $state('');
+  let historyQuery = $state('');
+  let selectedHistoryId = $state<string | null>(null);
   let collapsedFolders = $state<Record<string, boolean>>({});
   let showNewFolderInput = $state(false);
   let newFolderName = $state('');
@@ -28,6 +31,18 @@
         r.name.toLowerCase().includes(q) ||
         r.path.toLowerCase().includes(q) ||
         r.method.toLowerCase().includes(q)
+      );
+    })
+  );
+
+  let filteredHistory = $derived(
+    $historyList.filter((h) => {
+      if (!historyQuery.trim()) return true;
+      const q = historyQuery.toLowerCase();
+      return (
+        h.url_redacted.toLowerCase().includes(q) ||
+        h.method.toLowerCase().includes(q) ||
+        String(h.status).includes(q)
       );
     })
   );
@@ -162,9 +177,27 @@
   }
 
   function openHistoryRequest(item: RequestHistory) {
+    selectedHistoryId = selectedHistoryId === item.id ? null : item.id;
     const matched = $requests.find((r) => r.id === item.request_id);
     if (matched) {
       selectRequest(matched);
+    } else {
+      showToast('该历史记录对应的接口已不存在', 'info');
+    }
+  }
+
+  function formatHistoryBytes(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function formatHistoryDateTime(iso: string): string {
+    try {
+      const d = new Date(iso);
+      return d.toLocaleString('zh-CN', { hour12: false });
+    } catch {
+      return '';
     }
   }
 
@@ -208,31 +241,37 @@
         aria-selected={sidebarTab === 'history'}
         class="sidebar-tab-btn"
         class:active={sidebarTab === 'history'}
-        onclick={() => (sidebarTab = 'history')}
+        onclick={() => {
+          sidebarTab = 'history';
+          if ($currentProject) {
+            void loadProjectHistory($currentProject.id);
+          }
+        }}
       >
         历史 <span class="sidebar-count">{$historyList.length}</span>
       </button>
     </div>
 
     {#if sidebarTab === 'tree'}
-      <div style="display: flex; align-items: center; gap: 4px;">
+      <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
         <button
           type="button"
           class="ctrl-btn ghost"
-          style="height: 26px; padding: 0 6px; font-size: 11.5px;"
+          style="height: 26px; width: 28px; padding: 0;"
           onclick={() => {
             showNewFolderInput = !showNewFolderInput;
             newFolderName = '';
           }}
           disabled={!$currentProject}
           title="新建目录"
+          aria-label="新建目录"
         >
-          + 目录
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
         </button>
         <button
           type="button"
           class="ctrl-btn"
-          style="height: 26px; padding: 0 8px; font-size: 11.5px;"
+          style="height: 26px; padding: 0 8px; font-size: 11.5px; white-space: nowrap;"
           onclick={() => createNewRequest(null)}
           disabled={!$currentProject}
           title="新建接口"
@@ -245,7 +284,7 @@
       <button
         type="button"
         class="ctrl-btn ghost"
-        style="height: 26px; padding: 0 8px; font-size: 11.5px;"
+        style="height: 26px; padding: 0 8px; font-size: 11.5px; white-space: nowrap; flex-shrink: 0;"
         onclick={clearProjectHistory}
         disabled={!$currentProject || $historyList.length === 0}
         title="清空当前项目请求历史"
@@ -256,25 +295,37 @@
   </div>
 
   {#if sidebarTab === 'history'}
+    <div class="sidebar-search">
+      <div class="search-box">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input
+          type="text"
+          placeholder="搜索 URL、方法或状态码..."
+          bind:value={historyQuery}
+        />
+      </div>
+    </div>
+
     <div class="tree-container">
       {#if !$currentProject}
         <div style="padding: 36px 16px; color: var(--text-muted); font-size: 12px; text-align: center;">
           暂未选择项目
         </div>
-      {:else if $historyList.length === 0}
+      {:else if filteredHistory.length === 0}
         <div style="padding: 36px 16px; color: var(--text-muted); font-size: 12px; text-align: center;">
-          暂无请求执行记录
+          {historyQuery.trim() ? '无匹配历史记录' : '暂无请求执行记录'}
         </div>
       {:else}
-        {#each $historyList as item}
+        {#each filteredHistory as item}
           <button
             type="button"
             class="history-item"
+            class:active={selectedHistoryId === item.id}
             onclick={() => openHistoryRequest(item)}
             title={item.url_redacted}
           >
             <div class="history-item-top">
-              <div style="display: flex; align-items: center; gap: 6px;">
+              <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
                 <span class={getMethodClass(item.method)}>{item.method}</span>
                 <span
                   class="history-status"
@@ -290,6 +341,23 @@
             </div>
             <div class="history-url mono">{item.url_redacted}</div>
           </button>
+
+          {#if selectedHistoryId === item.id}
+            <div class="history-detail-card">
+              <div class="history-detail-meta">
+                <span>状态: {item.status || 'ERR'}</span>
+                <span>耗时: {item.duration_ms} ms</span>
+                <span>大小: {formatHistoryBytes(item.size_bytes)}</span>
+              </div>
+              <div class="history-detail-meta">
+                <span>时间: {formatHistoryDateTime(item.requested_at)}</span>
+              </div>
+              <div class="history-detail-url mono">{item.url_redacted}</div>
+              {#if item.error_code}
+                <div style="color: var(--status-danger); font-size: 11px;">错误: {item.error_code}</div>
+              {/if}
+            </div>
+          {/if}
         {/each}
       {/if}
     </div>
